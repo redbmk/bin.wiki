@@ -33,7 +33,11 @@ server {
   access_log /home/zero_cool/access.log;
   error_log /home/zero_cool/error.log;
 
-  root /home/zero_cool/websites/$domain/$subdomain;
+  if ($subdomain = "") {
+    set $subdomain www;
+  }
+
+  root /home/zero_cool/websites/$domain/$subdomain/root;
 
   index index.html index.htm;
 
@@ -43,12 +47,14 @@ server {
 }
 ```
 
-Now, say I'm been working on some static site and want nginx to start serving it. All I have to do is create a symlink.
+Now, say I've been working on some static site and want nginx to start serving it. All I have to do is create a symlink.
 
 ```
-mkdir -p ~/websites/example.com
-ln -s ~/code/www/dist ~/websites/example.com/www
-ln -s ~/code/other-site ~/websites/example.com/other-site
+mkdir -p ~/websites/example.com/www
+ln -s ~/code/www/dist ~/websites/example.com/www/root
+
+mkdir -p ~/websites/example.com/other-site
+ln -s ~/code/other-site ~/websites/example.com/other-site/root
 ```
 
 ## Getting all set up
@@ -100,7 +106,7 @@ With Let's Encrypt, it's possible to have up to 100 subdomains on the same certi
 
 I wrote a simple bash script to find all my domains and subdomains, and generate certificates using `certbot-auto`.
 
-### ~/bin/update-certs *(0644)*
+### ~/bin/update-certs *(0755)*
 ```
 #!/bin/bash
 
@@ -134,7 +140,7 @@ Requesting root privileges to run certbot...
   /home/zero_cool/.local/share/letsencrypt/bin/letsencrypt certonly -n -q --dry-run -a webroot --webroot-path=/var/www -d other-site.example.com
 
 Requesting root privileges to run certbot...
-  /home/zero_cool/.local/share/letsencrypt/bin/letsencrypt certonly -n -q --dry-run -a webroot --webroot-path=/var/www -d www.examle.com -d example.com
+  /home/zero_cool/.local/share/letsencrypt/bin/letsencrypt certonly -n -q --dry-run -a webroot --webroot-path=/var/www -d www.example.com -d example.com
 ```
 
 If all that looks good, just remove `--dry-run` from the script and run it again.
@@ -195,20 +201,16 @@ server {
 }
 ```
 
-I added the new ssh config to the bash script as a variable with some placeholders, then used it to generate a config in the  `~/secure-websites` directory for each one. Be careful to escape the `$` in any nginx variables with a backslash, so you have `\$`. There are also a couple bash variables we'll define in our script.
+I added the new ssh config as a template file with some placeholders. The bash script will then use it to generate a config in the `~/secure-websites` directory for each domain.
 
-### ~/bin/update-certs *(0644)*
+### ~/bin/update-certs *(0755)*
 ```
 #!/bin/bash
 
 base_dir=${BASE_DIR:-~/secure-websites};
 access_log=${ACCESS_LOG:-$base_dir/DOMAIN/SUBDOMAIN.access.log}
 error_log=${ERROR_LOG:-$base_dir/DOMAIN/SUBDOMAIN.error.log}
-nginx_template=${NGINX_TEMPLATE:-./.template.nginx.conf}
-
-# first we need to delete our old configs, in case we've removed some websites
-# inside the outer, domain for-loop, we can enter this
-  rm -f $base_dir/.*.nginx.conf
+nginx_template=${NGINX_TEMPLATE:-${BASH_SOURCE%/*}/.template.nginx.conf}
 
 # inside the inner, subdomain for-loop, before the check for "www",
 # we add this to replace placeholders with actual values
@@ -223,7 +225,7 @@ nginx_template=${NGINX_TEMPLATE:-./.template.nginx.conf}
 
 # and inside the if-clause for "www", we add this:
 
-      # This will replace "server_name www.example.com;" with "sever_name example.com www.example.com;"
+      # This will replace "server_name www.example.com;" with "server_name example.com www.example.com;"
       # That way when you have a www domain you will also be listening on the root with the same domain
       config=$(echo "$config" | sed -e "s/server_name /server_name $domain /g");
 
@@ -232,7 +234,7 @@ nginx_template=${NGINX_TEMPLATE:-./.template.nginx.conf}
       config=$(echo "$config" | sed -e "s#live/www.#live/#g");
 
 # last but not least, we need to output the config
-# this needs to happen after the $certbot_cmd call happens, because
+# this should happen after the $certbot_cmd call happens, because
 # if this is the first time calling it, the certs won't exist, so it
 # will fallback to our default insecure website config
 
@@ -244,7 +246,7 @@ nginx_template=${NGINX_TEMPLATE:-./.template.nginx.conf}
 sudo nginx -s reload;
 ```
 
-You'll also need to update the original nginx config to make look in your `secure-websites` directory. That will make it easier when running your cert updater script. The hard-coded configs will override this default one because they use the exact domain and subdomain instead of a regex, [which takes precedence](https://nginx.org/en/docs/http/server_names.html).
+You'll also need to update the original nginx config to make it look in your `secure-websites` directory. That will make it easier when running your cert updater script. The hard-coded configs will override this default one because they use the exact domain and subdomain instead of a regex, [which takes precedence](https://nginx.org/en/docs/http/server_names.html).
 
 ### ~/.nginx.conf
 ```
@@ -254,10 +256,10 @@ You'll also need to update the original nginx config to make look in your `secur
     set $website_root /home/zero_cool/secure-websites;
   }
 
-  root $website_root/$domain/$subdomain;
+  root $website_root/$domain/$subdomain/root;
 
 # after the server config make sure to include your new configs
-include /home/zero_cool/websites/*/.*.nginx.conf;
+include /home/zero_cool/websites/*/*/nginx.conf;
 ```
 
 Finally, just run the script anytime you add or remove a site. Adding a cron will also ensure you keep your certs and nginx configs up to date. When [installing certbot](https://certbot.eff.org) they recommend running a cron twice daily at random minutes (so everybody isn't updating at the same time):
@@ -272,7 +274,7 @@ To do this just run `crontab -e` and add the following line, replacing MINUTE wi
 MINUTE HOUR1,HOUR2 * * * ~/bin/update-certs
 ```
 
-You'll also need to have sudo permissions for a couple commands. To do this without prompting for a password, you can add the following lines to sudoers or a file in /etc/sudoers.d. [See here for more information.](http://askubuntu.com/a/159009/23482)
+You'll also need to have sudo permissions for a couple commands. To do this without prompting for a password, you can add the following lines to sudoers or a file in /etc/sudoers.d. [See here for more information](http://askubuntu.com/a/159009/23482).
 
 ### /etc/sudoers.d/letsencrypt *(0444)*
 ```
@@ -284,15 +286,15 @@ zero_cool ALL=NOPASSWD:SETENV: /home/zero_cool/.local/share/letsencrypt/bin/lets
 
 OK, so that's great for static sites, maybe using an external API somewhere. What if I want to run some php on one of my subdomains? What about node? It's not really likely that I can have one config that knows what to do for any given file. Sure, I can have a `location ~ \.php$` directive, but then I would expect one server to run all my php files? What about a server that doesn't really care about the file extension and just routes based on the URL?
 
-It took a bit of trial and error, and with hindsight being 20-20 and all it's obvious you can't just use `$domain` and `$subdomain` variables since nginx doesn't load configs on the fly. Also, you can't have duplicate locations - so by adding a simple `include /home/zero_cool/secure-websites/DOMAIN/.SUBDOMAIN.directives.conf` I wouldn't be able to do something like override the `location /` directive.
+It took a bit of trial and error, and with hindsight being 20-20 and all it's obvious you can't just source configs using `$domain` and `$subdomain` variables since nginx doesn't load configs on the fly. Also, you can't have duplicate locations - so by adding a simple `include /home/zero_cool/secure-websites/DOMAIN/SUBDOMAIN/directives.conf` I wouldn't be able to do something like override the `location /` directive.
 
 With all that in mind, a small tweak to the script allows us to override the `location /` directive or add on to the rest of the config.
 
-The `include` in the config will basically just be ignored if that file doesn't exist. However, if you want to add some special rules to a website, that would be the place to do it. For example, say you want to send traffic to a php server, or you want to turn on autoindexing, you can create a `.subdomain.directives.conf` file (which could be symlinked to something in source control) with something like this:
+The `include` in the config will basically just be ignored if that file doesn't exist. However, if you want to add some special rules to a website, that would be the place to do it. For example, say you want to send traffic to a php server, or you want to turn on autoindexing, you can create a `directives.conf` file in the subdomain's directory (which could be symlinked to something in source control) with something like this:
 
-### ~/secure-websites/example.com/.wordpress.directives.conf
+### ~/secure-websites/example.com/wordpress/directives.conf
 ```
-index index.php index.html index.htm
+index index.php index.html index.htm;
 
 location / {
   try_files $uri $uri/ /index.php?q=$uri&$args;
@@ -313,10 +315,10 @@ location ~.php {
 
 To make this work, first lets remove the `location /` directive and replace it with another placeholder.
 
-### ~/bin/update-certs *(0644)*
+### ~/bin/update-certs *(0755)*
 ```
 # add the variable pointing to the default directive 
-default_directives_template=${DIRECTIVES_TEMPLATE:-./.template.directives.conf}
+default_directives_template=${DIRECTIVES_TEMPLATE:-${BASH_SOURCE%/*}/.template.directives.conf};
 
     # inside the inner for-loop, before the set of placeholder replacements
     directives_template="#base_dir/$domain/.$subdomain.directives.conf";
@@ -324,12 +326,14 @@ default_directives_template=${DIRECTIVES_TEMPLATE:-./.template.directives.conf}
 
     # this gets the text and adds backslashes in front of newlines and hashes so sed can process it
     # it also adds indentation to make it look prettier
-    # the weird sed variables are explained here: https://stackoverflow.com/a/1252191/817950
+    # there's a link below that explains the weird sed variables
     directives=$(cat "$directives_template" | sed -e ':a;N;$!ba;s/\n/\\\n  /g' -e 's/#/\\#/g');
 
           # add after: -e "s#DOMAIN#$domain#g" \
-          -e "s#LOCATION_DIRECTIVE#$location_directive#g" \
+          -e "s#DIRECTIVES#$directives#g" \
 ```
+
+The weird `sed` variables in the script are are explained [here](https://stackoverflow.com/a/1252191/817950).
 
 ### ~/.template.directives.conf
 ```
@@ -348,7 +352,7 @@ location / {
 
 ## Full code
 
-Undoubtedly there will be a few differences to your setup, so you'll likely need to make some tweaks here and there. Hopefully the script is flexible enough for most situations. The code is [on github](https://github.com/redbmk/bin), and I'll try to keep this up to date with any changes made there. If you find any bugs or have any enhancements or bug fixes for it, please feel free to issue a pull request, or create an issue.
+Undoubtedly there will be a few differences to your setup, so you might need to make some tweaks here and there. Hopefully the script is flexible enough for most situations. The code is [on github](https://github.com/redbmk/bin), and I'll try to keep this up to date with any changes made there. If you find any bugs or have any enhancements or fixes for it, please create an [issue](https://github.com/redbmk/bin/issues) or send a [pull request](https://github.com/redbmk/bin/pulls).
 
 * [main script](https://github.com/redbmk/bin/blob/master/update-certs)
 * [secure website nginx template](https://github.com/redbmk/bin/blob/master/.template.nginx.conf)
