@@ -4,4 +4,4 @@ My hope is that most of the tools here are pretty self-explanatory, or that the 
 
 # Pages
 
-[Let's Encrypt](https://github.com/redbmk/bin/wiki/letsencrypt.md): Explains the use case for [update-certs](https://github.com/redbmk/bin/blob/master/update-certs).
+[Let's Encrypt](https://github.com/redbmk/bin/wiki/update-certs): Explains the use case for [update-certs](https://github.com/redbmk/bin/blob/master/update-certs).
