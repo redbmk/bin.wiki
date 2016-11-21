@@ -350,7 +350,7 @@ location / {
 
 Undoubtedly there will be a few differences to your setup, so you'll likely need to make some tweaks here and there. Hopefully the script is flexible enough for most situations. The code is [on github](https://github.com/redbmk/bin), and I'll try to keep this up to date with any changes made there. If you find any bugs or have any enhancements or bug fixes for it, please feel free to issue a pull request, or create an issue.
 
-[main script](https://github.com/redbmk/bin/blob/master/update-certs)
-[secure website nginx template](https://github.com/redbmk/bin/blob/master/.template.nginx.conf)
-[secure website directives template](https://github.com/redbmk/bin/blob/master/.template.directives.nginx.conf)
-[sample main nginx configuration](https://github.com/redbmk/bin/blob/master/.sample.nginx.conf)
+* [main script](https://github.com/redbmk/bin/blob/master/update-certs)
+* [secure website nginx template](https://github.com/redbmk/bin/blob/master/.template.nginx.conf)
+* [secure website directives template](https://github.com/redbmk/bin/blob/master/.template.directives.nginx.conf)
+* [sample main nginx configuration](https://github.com/redbmk/bin/blob/master/.sample.nginx.conf)
