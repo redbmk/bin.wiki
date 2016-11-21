@@ -14,13 +14,13 @@ I own multiple domains and wanted a simple way to spin up a new subdomain when w
 
 Personally I use nginx since it's flexible and easy to work with. I keep a `.nginx.conf` file in source control under my home directory and then symlink it so nginx knows where to find it.
 
-```
+```shell
 sudo ln -s /home/zero_cool/.nginx.conf /etc/nginx/conf.d/zero_cool.conf
 ```
 
 Inside my config I have this basic setup for insecure websites
 
-```
+```nginx
 server {
   listen 80;
   listen [::]:80;
@@ -49,7 +49,7 @@ server {
 
 Now, say I've been working on some static site and want nginx to start serving it. All I have to do is create a symlink.
 
-```
+```shell
 mkdir -p ~/websites/example.com/www
 ln -s ~/code/www/dist ~/websites/example.com/www/root
 
@@ -63,19 +63,19 @@ Let's Encrypt has [a getting started](https://letsencrypt.org/getting-started/) 
 
 For me, I pretty much followed the CodeTuts example linked above and simply cloned the git repo (note the repo has moved from letsencrypt/letsencrypt to [certbot/certbot](https://github.com/certbot/certbot)) and the `letsencrypt-auto` script is now `certbot-auto`.
 
-```
+```shell
 sudo git clone git@github.com:certbot/certbot /opt/certbot
 ```
 
 We also need a place for Let's Encrypt to verify that you own the domain. The certbot script will insert a file where you tell it and then Let's Encrypt's servers will try to read it from the `/.well-known/` location in your domain.
 
 ### create the directory
-```
+```shell
 sudo mkdir -p /var/www/.well-known
 ```
 
 ### modify the existing config
-```
+```nginx
 server {
   # ...
 
@@ -90,13 +90,13 @@ server {
 ```
 
 ### reload nginx
-```
+```shell
 sudo nginx -s reload
 ```
 
 We can also generate a Diffie-Helman group for added security, which can be used on each domain (we'll add it to the nginx config later).
 
-```
+```shell
 sudo openssl dhparam -out /etc/sslcerts/dhparam.pem 2048
 ```
 
@@ -107,7 +107,7 @@ With Let's Encrypt, it's possible to have up to 100 subdomains on the same certi
 I wrote a simple bash script to find all my domains and subdomains, and generate certificates using `certbot-auto`.
 
 ### ~/bin/update-certs *(0755)*
-```
+```bash
 #!/bin/bash
 
 base_dir=${BASE_DIR:-~/secure-websites};
@@ -134,7 +134,7 @@ done
 
 The first time you run this it'll install some packages to a local folder and give you some feedback. The script will also update itself on subsequent runs if it detects that it's out of date, and you'll see similar output. After that you should see something like this, which is also the only output you'll get if everything is installed and up to date:
 
-```
+```shell
 $ ~/bin/update-certs
 Requesting root privileges to run certbot...
   /home/zero_cool/.local/share/letsencrypt/bin/letsencrypt certonly -n -q --dry-run -a webroot --webroot-path=/var/www -d other-site.example.com
@@ -151,7 +151,7 @@ There is a lot of boilerplate that goes into the SSH config. I would recommend d
 
 
 ### ~/bin/.template.nginx.conf
-```
+```nginx
 server {
   listen 80;
   listen [::]:80;
@@ -186,7 +186,7 @@ server {
   access_log ACCESS_LOG;
   error_log ERROR_LOG;
 
-  root BASE_DIR/DOMAIN/SUBDOMAIN;
+  root BASE_DIR/DOMAIN/SUBDOMAIN/root;
 
   location ~ /.well-known {
     allow all;
@@ -204,7 +204,7 @@ server {
 I added the new ssh config as a template file with some placeholders. The bash script will then use it to generate a config in the `~/secure-websites` directory for each domain.
 
 ### ~/bin/update-certs *(0755)*
-```
+```bash
 #!/bin/bash
 
 base_dir=${BASE_DIR:-~/secure-websites};
@@ -249,7 +249,7 @@ sudo nginx -s reload;
 You'll also need to update the original nginx config to make it look in your `secure-websites` directory. That will make it easier when running your cert updater script. The hard-coded configs will override this default one because they use the exact domain and subdomain instead of a regex, [which takes precedence](https://nginx.org/en/docs/http/server_names.html).
 
 ### ~/.nginx.conf
-```
+```nginx
   #replace the "root ..." line with this:
   set $website_root /home/zero_cool/websites;
   if (-d /home/zero_cool/secure-websites/$domain/$subdomain) {
@@ -293,7 +293,7 @@ With all that in mind, a small tweak to the script allows us to override the `lo
 The `include` in the config will basically just be ignored if that file doesn't exist. However, if you want to add some special rules to a website, that would be the place to do it. For example, say you want to send traffic to a php server, or you want to turn on autoindexing, you can create a `directives.conf` file in the subdomain's directory (which could be symlinked to something in source control) with something like this:
 
 ### ~/secure-websites/example.com/wordpress/directives.conf
-```
+```nginx
 index index.php index.html index.htm;
 
 location / {
@@ -316,7 +316,7 @@ location ~.php {
 To make this work, first lets remove the `location /` directive and replace it with another placeholder.
 
 ### ~/bin/update-certs *(0755)*
-```
+```bash
 # add the variable pointing to the default directive 
 default_directives_template=${DIRECTIVES_TEMPLATE:-${BASH_SOURCE%/*}/.template.directives.conf};
 
@@ -336,7 +336,7 @@ default_directives_template=${DIRECTIVES_TEMPLATE:-${BASH_SOURCE%/*}/.template.d
 The weird `sed` variables in the script are are explained [here](https://stackoverflow.com/a/1252191/817950).
 
 ### ~/.template.directives.conf
-```
+```nginx
 index index.html index.htm;
 
 location / {
@@ -345,7 +345,7 @@ location / {
 ```
 
 ### ~/.nginx.conf
-```
+```nginx
   # replace index and location that was moved into the template with the following
   DIRECTIVES
 ```
