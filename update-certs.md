@@ -1,3 +1,35 @@
+# TL;DR
+
+If you don't like reading or just want a reminder you can get the gist here. If you want more details on the setup and my thought process, skip this section.
+
+This is intended for people who:
+
+1. manage (or would like to manage) multiple domains and/or subdomains on a single server;
+2. are using (or would like to use) nginx; and
+3. are running linux
+
+With the [update-certs](https://github.com/redbmk/bin/blob/master/update-certs) script you can easily add a secure website to your server.
+
+### Setup
+
+1. Install [certbot](https://certbot.eff.org/)
+2. Clone [this repo](https://github.com/redbmk/bin)
+3. `sudo mkdir -p /var/www/.well-known`
+4. `sudo mkdir -p /etc/sslcerts && sudo openssl dhparam -out /etc/sslcerts/dhparam.pem 2048`
+5. Use something like [this sample nginx config](https://github.com/redbmk/bin/blob/master/.sample.nginx.conf) (change example.com to your domain)
+6. Follow [these instructions](http://askubuntu.com/a/159009/23482) to add yourself to sudoers with `ALL=NOPASSWD: /usr/sbin/nginx -s reload` and `ALL=NOPASSWD:SETENV: /home/username/.local/share/letsencrypt/bin/letsencrypt` (with your username instead of `username`)
+7. `(crontab -l 2>/dev/null; echo "5 10,20 * * * /path/to/redbmk/bin/update-certs")| crontab -`
+
+### Add websites
+
+1. `mkdir -p ~/websites/example.com/subdomain`
+2. `ln -s /path/to/awesome/website ~/websites/example.com/subdomain/root`
+3. Put custom nginx directives in `~/websites/example.com/subdomain/directives.nginx.conf`?
+4. `/path/to/redbmk/bin/update-certs`
+5. Repeat steps 1-4 as often as you like with different domains and subdomains
+6. ????
+7. PROFIT
+
 # Let's Encrypt!
 
 Now that Let's Encrypt has been available for a while, I've finally gotten around to installing and automating certificates.
@@ -8,7 +40,7 @@ The most helpful post for me was [here on CodeTuts](https://codetuts.tech/free-s
 
 If you're not using nginx and/or you only care about setting up a single website, you probably won't find this all that useful and should check out the CodeTuts tutorial.
 
-## Basic (insecure) setup
+### Basic (insecure) setup
 
 I own multiple domains and wanted a simple way to spin up a new subdomain when working on some new project.
 
@@ -57,7 +89,7 @@ mkdir -p ~/websites/example.com/other-site
 ln -s ~/code/other-site ~/websites/example.com/other-site/root
 ```
 
-## Getting all set up
+### Getting all set up
 
 Let's Encrypt has [a getting started](https://letsencrypt.org/getting-started/) page that will walk you through getting set up. The first big hurdle will be installing [certbot](https://certbot.eff.org/) (or something similar) which will manage the certificates. If you're on a newer Debian system (like the latest Ubuntu) you can probably just run `sudo apt-get install letsencrypt`, but it will really just depend on your server.
 
@@ -69,12 +101,12 @@ sudo git clone git@github.com:certbot/certbot /opt/certbot
 
 We also need a place for Let's Encrypt to verify that you own the domain. The certbot script will insert a file where you tell it and then Let's Encrypt's servers will try to read it from the `/.well-known/` location in your domain.
 
-### create the directory
+#### create the directory
 ```shell
 sudo mkdir -p /var/www/.well-known
 ```
 
-### modify the existing config
+#### modify the existing config
 ```nginx
 server {
   # ...
@@ -89,7 +121,7 @@ server {
 }
 ```
 
-### reload nginx
+#### reload nginx
 ```shell
 sudo nginx -s reload
 ```
@@ -97,16 +129,17 @@ sudo nginx -s reload
 We can also generate a Diffie-Helman group for added security, which can be used on each domain (we'll add it to the nginx config later).
 
 ```shell
+sudo mkdir -p /etc/sslcerts
 sudo openssl dhparam -out /etc/sslcerts/dhparam.pem 2048
 ```
 
-## Let's Encrypt! (the fun part)
+### Let's Encrypt! (the fun part)
 
 With Let's Encrypt, it's possible to have up to 100 subdomains on the same certificate. However, maybe I just like to complicate things, but I don't like the idea of someone inspecting a certificate for a website and seeing a list of all the subdomains I'm using or have used in the past.
 
 I wrote a simple bash script to find all my domains and subdomains, and generate certificates using `certbot-auto`.
 
-### ~/bin/update-certs *(0755)*
+#### ~/bin/update-certs *(0755)*
 ```bash
 #!/bin/bash
 
@@ -150,7 +183,7 @@ The part that makes this a little tricky is that the nginx directives `ssl_certi
 There is a lot of boilerplate that goes into the SSH config. I would recommend doing a little more research on this so you understand all the directives, but here is basically what I'm using. **Note that the `Strict-Transport-Security` header is good practice but will cause you some headache if you want to turn off SSL for some reason. If you're not quite sure you're ready to make the switch or want to do some more testing first, probably comment that line out for now**.
 
 
-### ~/bin/.template.nginx.conf
+#### ~/bin/.template.nginx.conf
 ```nginx
 server {
   listen 80;
@@ -203,7 +236,7 @@ server {
 
 I added the new ssh config as a template file with some placeholders. The bash script will then use it to generate a config in the `~/secure-websites` directory for each domain.
 
-### ~/bin/update-certs *(0755)*
+#### ~/bin/update-certs *(0755)*
 ```bash
 #!/bin/bash
 
@@ -248,7 +281,7 @@ sudo nginx -s reload;
 
 You'll also need to update the original nginx config to make it look in your `secure-websites` directory. That will make it easier when running your cert updater script. The hard-coded configs will override this default one because they use the exact domain and subdomain instead of a regex, [which takes precedence](https://nginx.org/en/docs/http/server_names.html).
 
-### ~/.nginx.conf
+#### ~/.nginx.conf
 ```nginx
   #replace the "root ..." line with this:
   set $website_root /home/zero_cool/websites;
@@ -269,20 +302,20 @@ Finally, just run the script anytime you add or remove a site. Adding a cron wil
 
 To do this just run `crontab -e` and add the following line, replacing MINUTE with something random (between 0 and 59), and HOUR1 and HOUR2 with times that make sense for you. You may not want to run the script during your  sites' peak hours since it will reload the nginx config which may cause a (very) brief outage.
 
-### crontab
+#### crontab
 ```
 MINUTE HOUR1,HOUR2 * * * ~/bin/update-certs
 ```
 
 You'll also need to have sudo permissions for a couple commands. To do this without prompting for a password, you can add the following lines to sudoers or a file in /etc/sudoers.d. [See here for more information](http://askubuntu.com/a/159009/23482).
 
-### /etc/sudoers.d/letsencrypt *(0444)*
+#### /etc/sudoers.d/letsencrypt *(0444)*
 ```
 zero_cool ALL=NOPASSWD: /usr/sbin/nginx -s reload
 zero_cool ALL=NOPASSWD:SETENV: /home/zero_cool/.local/share/letsencrypt/bin/letsencrypt
 ```
 
-## Let's get weird
+### Let's get weird
 
 OK, so that's great for static sites, maybe using an external API somewhere. What if I want to run some php on one of my subdomains? What about node? It's not really likely that I can have one config that knows what to do for any given file. Sure, I can have a `location ~ \.php$` directive, but then I would expect one server to run all my php files? What about a server that doesn't really care about the file extension and just routes based on the URL?
 
@@ -292,7 +325,7 @@ With all that in mind, a small tweak to the script allows us to override the `lo
 
 The `include` in the config will basically just be ignored if that file doesn't exist. However, if you want to add some special rules to a website, that would be the place to do it. For example, say you want to send traffic to a php server, or you want to turn on autoindexing, you can create a `directives.conf` file in the subdomain's directory (which could be symlinked to something in source control) with something like this:
 
-### ~/secure-websites/example.com/wordpress/directives.conf
+#### ~/secure-websites/example.com/wordpress/directives.conf
 ```nginx
 index index.php index.html index.htm;
 
@@ -315,7 +348,7 @@ location ~.php {
 
 To make this work, first lets remove the `location /` directive and replace it with another placeholder.
 
-### ~/bin/update-certs *(0755)*
+#### ~/bin/update-certs *(0755)*
 ```bash
 # add the variable pointing to the default directive 
 default_directives_template=${DIRECTIVES_TEMPLATE:-${BASH_SOURCE%/*}/.template.directives.conf};
@@ -335,7 +368,7 @@ default_directives_template=${DIRECTIVES_TEMPLATE:-${BASH_SOURCE%/*}/.template.d
 
 The weird `sed` variables in the script are are explained [here](https://stackoverflow.com/a/1252191/817950).
 
-### ~/.template.directives.conf
+#### ~/.template.directives.conf
 ```nginx
 index index.html index.htm;
 
@@ -344,13 +377,13 @@ location / {
 }
 ```
 
-### ~/.nginx.conf
+#### ~/.nginx.conf
 ```nginx
   # replace index and location that was moved into the template with the following
   DIRECTIVES
 ```
 
-## Full code
+### Full code
 
 Undoubtedly there will be a few differences to your setup, so you might need to make some tweaks here and there. Hopefully the script is flexible enough for most situations. The code is [on github](https://github.com/redbmk/bin), and I'll try to keep this up to date with any changes made there. If you find any bugs or have any enhancements or fixes for it, please create an [issue](https://github.com/redbmk/bin/issues) or send a [pull request](https://github.com/redbmk/bin/pulls).
 
