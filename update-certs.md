@@ -5,8 +5,9 @@ If you don't like reading or just want a reminder you can get the gist here. If 
 This is intended for people who:
 
 1. manage (or would like to manage) multiple domains and/or subdomains on a single server;
-2. are using (or would like to use) nginx; and
-3. are running linux
+2. would like to secure their websites with TLS;
+3. are using (or would like to use) nginx; and
+4. are running linux
 
 With the [update-certs](https://github.com/redbmk/bin/blob/master/update-certs) script you can easily add a secure website to your server.
 
